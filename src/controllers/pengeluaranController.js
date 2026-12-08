@@ -53,3 +53,76 @@ exports.semua = async (req, res) => {
     serverError(res, err);
   }
 };
+
+exports.detail = async (req, res) => {
+  try {
+    const [baris] = await pool.query(`${dasar} WHERE e.id_pengeluaran = ?`, [
+      req.params.id,
+    ]);
+    if (baris.length === 0) {
+      return res.status(404).json({ pesan: "Pengeluaran tidak ditemukan" });
+    }
+    res.json(baris[0]);
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.tambah = async (req, res) => {
+  try {
+    const galat = await validasi(req.body);
+    if (galat) return res.status(400).json({ pesan: galat });
+
+    const { id_kategori, judul, jumlah, tanggal, catatan } = req.body;
+    const [hasil] = await pool.query(
+      `INSERT INTO pengeluaran (id_kategori, created_by, judul, jumlah, tanggal, catatan)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id_kategori, req.user.id_users, judul, jumlah, tanggal, catatan || null],
+    );
+    const [baris] = await pool.query(`${dasar} WHERE e.id_pengeluaran = ?`, [
+      hasil.insertId,
+    ]);
+    res.status(201).json(baris[0]);
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.ubah = async (req, res) => {
+  try {
+    const galat = await validasi(req.body);
+    if (galat) return res.status(400).json({ pesan: galat });
+
+    const { id_kategori, judul, jumlah, tanggal, catatan } = req.body;
+    const [hasil] = await pool.query(
+      `UPDATE pengeluaran
+       SET id_kategori = ?, judul = ?, jumlah = ?, tanggal = ?, catatan = ?
+       WHERE id_pengeluaran = ?`,
+      [id_kategori, judul, jumlah, tanggal, catatan || null, req.params.id],
+    );
+    if (hasil.affectedRows === 0) {
+      return res.status(404).json({ pesan: "Pengeluaran tidak ditemukan" });
+    }
+    const [baris] = await pool.query(`${dasar} WHERE e.id_pengeluaran = ?`, [
+      req.params.id,
+    ]);
+    res.json(baris[0]);
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.hapus = async (req, res) => {
+  try {
+    const [hasil] = await pool.query(
+      "DELETE FROM pengeluaran WHERE id_pengeluaran = ?",
+      [req.params.id],
+    );
+    if (hasil.affectedRows === 0) {
+      return res.status(404).json({ pesan: "Pengeluaran tidak ditemukan" });
+    }
+    res.status(204).end();
+  } catch (err) {
+    serverError(res, err);
+  }
+};
