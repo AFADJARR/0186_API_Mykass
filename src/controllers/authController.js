@@ -36,6 +36,10 @@ exports.register = async (req, res) => {
     );
 
     const user = { id_users: hasil.insertId, nama, email, peran: "Anggota" };
+    await pool.query(
+      "INSERT INTO pembayaran (id_users, id_iuran) SELECT ?, id_iuran FROM iuran",
+      [user.id_users],
+    );
     res.status(201).json({
       access_token: buatAccessToken(user),
       refresh_token: await buatRefreshToken(user.id_users),
