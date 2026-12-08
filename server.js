@@ -9,6 +9,8 @@ app.use(express.json());
 app.use("/api/auth", require("./src/routes/authRoutes"));
 app.use("/api/kategori", require("./src/routes/kategoriRoutes"));
 app.use("/api/users", require("./src/routes/userRoutes"));
+app.use("/api/iuran", require("./src/routes/iuranRoutes"));
+app.use("/api/pembayaran", require("./src/routes/pembayaranRoutes"));
 
 app.get("/api/ping", async (req, res) => {
   try {
