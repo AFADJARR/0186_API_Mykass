@@ -28,3 +28,48 @@ exports.tambah = async (req, res) => {
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
+
+exports.ubah = async (req, res) => {
+  try {
+    const { nama_kategori } = req.body;
+    if (!nama_kategori) {
+      return res.status(400).json({ pesan: "Nama kategori wajib diisi" });
+    }
+    const [hasil] = await pool.query(
+      "UPDATE kategori_pengeluaran SET nama_kategori = ? WHERE id_kategori = ?",
+      [nama_kategori, req.params.id],
+    );
+    if (hasil.affectedRows === 0) {
+      return res.status(404).json({ pesan: "Kategori tidak ditemukan" });
+    }
+    res.json({ id_kategori: Number(req.params.id), nama_kategori });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+  }
+};
+
+exports.hapus = async (req, res) => {
+  try {
+    const [dipakai] = await pool.query(
+      "SELECT COUNT(*) AS jumlah FROM pengeluaran WHERE id_kategori = ?",
+      [req.params.id],
+    );
+    if (dipakai[0].jumlah > 0) {
+      return res
+        .status(409)
+        .json({ pesan: "Kategori masih dipakai pada pengeluaran" });
+    }
+    const [hasil] = await pool.query(
+      "DELETE FROM kategori_pengeluaran WHERE id_kategori = ?",
+      [req.params.id],
+    );
+    if (hasil.affectedRows === 0) {
+      return res.status(404).json({ pesan: "Kategori tidak ditemukan" });
+    }
+    res.status(204).end();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+  }
+};
