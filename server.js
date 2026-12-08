@@ -7,6 +7,8 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", require("./src/routes/authRoutes"));
+app.use("/api/kategori", require("./src/routes/kategoriRoutes"));
+app.use("/api/users", require("./src/routes/userRoutes"));
 
 app.get("/api/ping", async (req, res) => {
   try {
