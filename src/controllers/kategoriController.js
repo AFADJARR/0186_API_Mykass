@@ -1,29 +1,29 @@
-const pool = require("../config/db");
+const pool = require('../config/db');
 
 exports.semua = async (req, res) => {
   try {
-    const [baris] = await pool.query(
-      "SELECT * FROM kategori_pengeluaran ORDER BY id_kategori",
-    );
+    const [baris] = await pool.query('SELECT * FROM kategori_pengeluaran ORDER BY id_kategori');
     res.json(baris);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    res.status(500).json({ pesan: 'Terjadi kesalahan server' });
   }
 };
-
 exports.tambah = async (req, res) => {
   try {
-    const { nama_kategori } = req.body;
-    if (!nama_kategori) {
+    const { nama } = req.body;
+    if (!nama) {
       return res.status(400).json({ pesan: "Nama kategori wajib diisi" });
     }
     const [hasil] = await pool.query(
-      "INSERT INTO kategori_pengeluaran (nama_kategori) VALUES (?)",
-      [nama_kategori],
+      "INSERT INTO kategori_pengeluaran (nama) VALUES (?)",
+      [nama],
     );
-    res.status(201).json({ id_kategori: hasil.insertId, nama_kategori });
+    res.status(201).json({ id_kategori: hasil.insertId, nama });
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ pesan: "Nama kategori sudah ada" });
+    }
     console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
@@ -31,19 +31,22 @@ exports.tambah = async (req, res) => {
 
 exports.ubah = async (req, res) => {
   try {
-    const { nama_kategori } = req.body;
-    if (!nama_kategori) {
+    const { nama } = req.body;
+    if (!nama) {
       return res.status(400).json({ pesan: "Nama kategori wajib diisi" });
     }
     const [hasil] = await pool.query(
-      "UPDATE kategori_pengeluaran SET nama_kategori = ? WHERE id_kategori = ?",
-      [nama_kategori, req.params.id],
+      "UPDATE kategori_pengeluaran SET nama = ? WHERE id_kategori = ?",
+      [nama, req.params.id],
     );
     if (hasil.affectedRows === 0) {
       return res.status(404).json({ pesan: "Kategori tidak ditemukan" });
     }
-    res.json({ id_kategori: Number(req.params.id), nama_kategori });
+    res.json({ id_kategori: Number(req.params.id), nama });
   } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ pesan: "Nama kategori sudah ada" });
+    }
     console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
@@ -52,24 +55,22 @@ exports.ubah = async (req, res) => {
 exports.hapus = async (req, res) => {
   try {
     const [dipakai] = await pool.query(
-      "SELECT COUNT(*) AS jumlah FROM pengeluaran WHERE id_kategori = ?",
-      [req.params.id],
+      'SELECT COUNT(*) AS jumlah FROM pengeluaran WHERE id_kategori = ?',
+      [req.params.id]
     );
     if (dipakai[0].jumlah > 0) {
-      return res
-        .status(409)
-        .json({ pesan: "Kategori masih dipakai pada pengeluaran" });
+      return res.status(409).json({ pesan: 'Kategori masih dipakai pada pengeluaran' });
     }
     const [hasil] = await pool.query(
-      "DELETE FROM kategori_pengeluaran WHERE id_kategori = ?",
-      [req.params.id],
+      'DELETE FROM kategori_pengeluaran WHERE id_kategori = ?',
+      [req.params.id]
     );
     if (hasil.affectedRows === 0) {
-      return res.status(404).json({ pesan: "Kategori tidak ditemukan" });
+      return res.status(404).json({ pesan: 'Kategori tidak ditemukan' });
     }
     res.status(204).end();
   } catch (err) {
     console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    res.status(500).json({ pesan: 'Terjadi kesalahan server' });
   }
 };
