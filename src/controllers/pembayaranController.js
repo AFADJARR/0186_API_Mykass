@@ -110,3 +110,84 @@ exports.unggahBukti = async (req, res) => {
     serverError(res, err);
   }
 };
+
+exports.verifikasi = async (req, res) => {
+  try {
+    const { diterima } = req.body;
+    if (typeof diterima !== "boolean") {
+      return res
+        .status(400)
+        .json({ pesan: "Field diterima wajib berupa true atau false" });
+    }
+
+    const data = await ambil(req.params.id);
+    if (!data)
+      return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
+    if (data.status !== "menunggu") {
+      return res
+        .status(409)
+        .json({
+          pesan: "Hanya pembayaran berstatus menunggu yang bisa diverifikasi",
+        });
+    }
+
+    if (diterima) {
+      await pool.query(
+        `UPDATE pembayaran SET status = 'lunas' WHERE id_pembayaran = ?`,
+        [req.params.id],
+      );
+    } else {
+      hapusFile(data.bukti);
+      await pool.query(
+        `UPDATE pembayaran SET status = 'belum', bukti = NULL, tanggal_bayar = NULL
+         WHERE id_pembayaran = ?`,
+        [req.params.id],
+      );
+    }
+    res.json(await ambil(req.params.id));
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.catatTunai = async (req, res) => {
+  try {
+    const data = await ambil(req.params.id);
+    if (!data)
+      return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
+    if (data.status === "lunas") {
+      return res.status(409).json({ pesan: "Pembayaran sudah lunas" });
+    }
+
+    hapusFile(data.bukti);
+    await pool.query(
+      `UPDATE pembayaran SET status = 'lunas', tanggal_bayar = CURDATE(), bukti = NULL
+       WHERE id_pembayaran = ?`,
+      [req.params.id],
+    );
+    res.json(await ambil(req.params.id));
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.lihatBukti = async (req, res) => {
+  try {
+    const data = await ambil(req.params.id);
+    if (!data)
+      return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
+    if (req.user.peran === "Anggota" && data.id_users !== req.user.id_users) {
+      return res.status(403).json({ pesan: "Anda tidak memiliki akses" });
+    }
+    if (!data.bukti)
+      return res.status(404).json({ pesan: "Belum ada bukti pembayaran" });
+
+    res.sendFile(path.join(folderUpload, data.bukti), (err) => {
+      if (err && !res.headersSent) {
+        res.status(404).json({ pesan: "File bukti tidak ditemukan" });
+      }
+    });
+  } catch (err) {
+    serverError(res, err);
+  }
+};
