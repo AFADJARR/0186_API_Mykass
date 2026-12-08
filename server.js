@@ -1,0 +1,22 @@
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const pool = require("./src/config/db");
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.get("/api/ping", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok", database: "terhubung" });
+  } catch (err) {
+    res.status(500).json({ status: "error", pesan: err.message });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server MyKass berjalan di port ${PORT}`);
+});
