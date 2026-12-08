@@ -22,3 +22,19 @@ const upload = multer({
     }
   },
 });
+
+// dibungkus agar error multer jadi JSON { pesan }
+const unggahBukti = (req, res, next) => {
+  upload.single("bukti")(req, res, (err) => {
+    if (err) {
+      const pesan =
+        err.code === "LIMIT_FILE_SIZE"
+          ? "Ukuran file maksimal 2 MB"
+          : err.message;
+      return res.status(400).json({ pesan });
+    }
+    next();
+  });
+};
+
+module.exports = { unggahBukti, folderUpload };
