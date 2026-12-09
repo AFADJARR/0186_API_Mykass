@@ -9,7 +9,7 @@ REST API untuk aplikasi MyKass: pengelolaan kas kelas (iuran, pembayaran, pengel
 | Platform | Node.js + Express, database MySQL (XAMPP) |
 | Repositori aplikasi | `0186_MyKass` (Android, Kotlin, Jetpack Compose) |
 | Dokumen acuan | SRS MyKass (`MyKass_SRS_0186.pdf`, ada di repositori aplikasi pada folder `docs/`) |
-| Status | Tahap implementasi dimulai: skema database dan server dasar selesai |
+| Status | Seluruh endpoint selesai diimplementasi dan diuji dengan Postman |
 
 ## Daftar Isi
 
@@ -45,14 +45,14 @@ MyKass API adalah backend untuk aplikasi Android MyKass. API menyediakan autenti
 
 Keterangan: ⏳ Belum dikerjakan · ✅ Selesai
 
-| Ketentuan pedoman | Rencana implementasi | Status |
+| Ketentuan pedoman | Implementasi | Status |
 |---|---|---|
 | Database MySQL | 6 tabel saling terhubung (users, refresh_tokens, iuran, pembayaran, kategori_pengeluaran, pengeluaran) | ✅ |
-| REST API dan JSON | Seluruh endpoint mengembalikan JSON | ⏳ |
-| Login, register, JWT, refresh token | Endpoint `/api/auth/*`, refresh token disimpan di database | ⏳ |
-| Otorisasi berbasis peran | Middleware peran, akses yang bukan hak ditolak dengan 403 | ⏳ |
-| Minimal 5 fitur CRUDS | Anggota, Iuran, Pembayaran, Kategori Pengeluaran, Pengeluaran | ⏳ |
-| File storage | Unggah bukti pembayaran ke folder `uploads/` | ⏳ |
+| REST API dan JSON | Seluruh endpoint mengembalikan JSON | ✅ |
+| Login, register, JWT, refresh token | Endpoint `/api/auth/*`, refresh token disimpan di database dan diganti baru setiap dipakai | ✅ |
+| Otorisasi berbasis peran | Middleware peran, akses yang bukan hak ditolak dengan 403 | ✅ |
+| Minimal 5 fitur CRUDS | Anggota, Iuran, Pembayaran, Kategori Pengeluaran, Pengeluaran | ✅ |
+| File storage | Unggah bukti pembayaran ke folder `uploads/` | ✅ |
 | README berisi status fitur dan progress mingguan | Dokumen ini | ✅ |
 
 ## 4. Skema Basis Data
@@ -80,40 +80,46 @@ Prefix: `/api`. Respons sukses berupa JSON. Respons gagal berbentuk `{ "pesan": 
 |---|---|---|---|
 | POST | `/auth/register` | Daftar akun, selalu berperan Anggota | Publik |
 | POST | `/auth/login` | Login, mengembalikan access token, refresh token, dan data user | Publik |
-| POST | `/auth/refresh` | Menukar refresh token dengan access token baru | Publik |
-| POST | `/auth/logout` | Mencabut refresh token | Login |
+| POST | `/auth/refresh` | Menukar refresh token dengan access token dan refresh token baru | Publik (membawa refresh token) |
+| POST | `/auth/logout` | Mencabut refresh token | Publik (membawa refresh token) |
 
 ### Matriks CRUDS
 
+Seluruh endpoint di bawah ini memerlukan login. Kolom Search memakai parameter `?search=`.
+
 | Fitur | Create | Read | Update | Delete | Search |
 |---|---|---|---|---|---|
-| Anggota | `POST /users` | `GET /users` | `PUT /users/:id` | `DELETE /users/:id` | `?search=` |
-| Iuran | `POST /iuran` | `GET /iuran` | `PUT /iuran/:id` | `DELETE /iuran/:id` | `?search=` |
-| Pembayaran | `POST /pembayaran` (catat tunai) | `GET /pembayaran` | `PUT /pembayaran/:id` (unggah bukti), `PUT /pembayaran/:id/verifikasi` | `DELETE /pembayaran/:id` | `?search=`, `?status=` |
-| Kategori Pengeluaran | `POST /kategori` | `GET /kategori` | `PUT /kategori/:id` | `DELETE /kategori/:id` | `?search=` |
-| Pengeluaran | `POST /pengeluaran` | `GET /pengeluaran` | `PUT /pengeluaran/:id` | `DELETE /pengeluaran/:id` | `?search=` |
+| Anggota | - (lewat register) | `GET /users`, `GET /users/:id` | `PUT /users/:id` | `DELETE /users/:id` | nama atau email |
+| Iuran | `POST /iuran` | `GET /iuran`, `GET /iuran/:id` | `PUT /iuran/:id` | `DELETE /iuran/:id` | nama iuran |
+| Pembayaran | `POST /pembayaran/:id/tunai` (catat tunai) | `GET /pembayaran`, `GET /pembayaran/:id`, `GET /pembayaran/:id/bukti` | `POST /pembayaran/:id/bukti` (unggah bukti), `POST /pembayaran/:id/verifikasi` | `DELETE /pembayaran/:id` | nama anggota atau iuran, `?status=` |
+| Kategori Pengeluaran | `POST /kategori` | `GET /kategori` | `PUT /kategori/:id` | `DELETE /kategori/:id` | nama kategori |
+| Pengeluaran | `POST /pengeluaran` | `GET /pengeluaran`, `GET /pengeluaran/:id` | `PUT /pengeluaran/:id` | `DELETE /pengeluaran/:id` | judul atau catatan, `?id_kategori=` |
 
 Endpoint tambahan: `GET /ringkasan` (saldo kas, total pemasukan, total pengeluaran) dan `GET /ping` (pemeriksaan koneksi server dan database).
 
-Unggah bukti memakai `multipart/form-data` dengan nama field `bukti`. Berkas yang tersimpan dapat diakses lewat `/uploads/<nama-berkas>`.
+Daftar pembayaran untuk Bendahara dapat disaring dengan `?id_iuran=`, `?id_users=`, dan `?status=`. Untuk Anggota, daftar otomatis hanya berisi tagihan miliknya.
+
+Unggah bukti memakai `multipart/form-data` dengan nama field `bukti`. Berkas bukti tidak dibuka untuk umum: hanya pemilik tagihan dan Bendahara yang dapat mengambilnya lewat `GET /pembayaran/:id/bukti`.
 
 ## 6. Aturan Bisnis
 
 - Saldo kas dihitung di server: **saldo = total nominal pembayaran berstatus lunas dikurangi total pengeluaran**.
-- Registrasi selalu menghasilkan peran Anggota. Akun Bendahara dibuat lewat data awal (seed) di database.
-- Saat Bendahara membuat iuran, server otomatis membuat tagihan berstatus `belum` untuk setiap anggota.
-- Anggota hanya dapat mengunggah bukti untuk tagihan miliknya yang belum lunas. Setelah bukti diunggah, status menjadi `menunggu`.
+- Registrasi selalu menghasilkan peran Anggota. Akun Bendahara dibuat lewat skrip seed.
+- Saat Bendahara membuat iuran, server otomatis membuat tagihan berstatus `belum` untuk setiap anggota. Pembuatan iuran dan tagihannya berjalan dalam satu transaksi.
+- Anggota yang baru mendaftar otomatis mendapat tagihan untuk iuran yang sudah ada.
+- Anggota hanya dapat mengunggah bukti untuk tagihan miliknya yang berstatus `belum`. Setelah bukti diunggah, status menjadi `menunggu`.
 - Bendahara menerima bukti (status `lunas`) atau menolaknya (status kembali `belum`, berkas bukti dihapus).
 - Pencatatan pembayaran tunai oleh Bendahara mengubah tagihan yang ada langsung menjadi `lunas`.
 - Kategori yang masih dipakai pengeluaran tidak dapat dihapus (respons 409).
-- Anggota yang memiliki pembayaran lunas, akun yang sedang login, dan akun pembuat data iuran atau pengeluaran tidak dapat dihapus (respons 409).
+- Iuran yang sudah memiliki pembayaran lunas tidak dapat dihapus, begitu juga tagihan yang sudah lunas (respons 409).
+- Hanya akun berperan Anggota yang dapat diubah atau dihapus lewat endpoint anggota, sehingga akun Bendahara tidak dapat terhapus. Anggota yang memiliki pembayaran lunas tidak dapat dihapus (respons 409).
 - Berkas bukti hanya menerima JPG atau PNG dengan ukuran maksimal 2 MB.
 
 ## 7. Autentikasi dan Hak Akses
 
 - Login menghasilkan **access token** (berlaku 15 menit) dan **refresh token** (berlaku 7 hari, disimpan di tabel `refresh_tokens`).
 - Setiap permintaan ke endpoint terlindungi menyertakan header `Authorization: Bearer <access token>`.
-- Saat access token kedaluwarsa, aplikasi memanggil `/auth/refresh` untuk mendapat token baru.
+- Saat access token kedaluwarsa, aplikasi memanggil `/auth/refresh` untuk mendapat token baru. Refresh token lama langsung tidak berlaku (rotasi token).
 - Kata sandi disimpan dalam bentuk hash `bcrypt`, tidak pernah dikirim kembali ke aplikasi.
 
 | Peran | Hak akses |
@@ -123,21 +129,24 @@ Unggah bukti memakai `multipart/form-data` dengan nama field `bukti`. Berkas yan
 
 ## 8. Struktur Proyek
 
-Rencana struktur folder:
-
 ```
 0186_API_MyKass/
 ├── database/
-│   └── mykass.sql          # Skema tabel MySQL
+│   └── mykass.sql              # Skema tabel MySQL
+├── scripts/
+│   └── seed.js                 # Pembuat akun Bendahara
 ├── src/
 │   ├── config/
-│   │   └── db.js           # Koneksi MySQL
-│   ├── middleware/         # Autentikasi JWT, peran, dan unggah berkas
-│   └── routes/             # auth, users, iuran, pembayaran, kategori, pengeluaran, ringkasan
-├── uploads/                # Berkas bukti pembayaran
+│   │   └── db.js               # Koneksi MySQL
+│   ├── controllers/            # auth, user, iuran, pembayaran, kategori, pengeluaran, ringkasan
+│   ├── middleware/             # auth (JWT), peran, upload
+│   ├── routes/                 # Pemetaan endpoint per fitur
+│   └── utils/
+│       └── token.js            # Pembuat access token dan refresh token
+├── uploads/                    # Berkas bukti pembayaran
 ├── server.js
 ├── package.json
-├── .env                    # Tidak diunggah ke repositori
+├── .env                        # Tidak diunggah ke repositori
 └── README.md
 ```
 
@@ -166,17 +175,29 @@ Kebutuhan: Node.js (LTS), XAMPP (MySQL), dan Git.
    REFRESH_TOKEN_DAYS=7
    ```
 
-5. Jalankan server:
+5. Buat akun Bendahara (cukup sekali):
+
+   ```
+   npm run seed
+   ```
+
+6. Jalankan server:
 
    ```
    npm run dev
    ```
 
-6. Uji di browser: `http://localhost:3000/api/ping`. Hasil `{"status":"ok","database":"terhubung"}` berarti server dan database tersambung.
+7. Uji di browser: `http://localhost:3000/api/ping`. Hasil `{"status":"ok","database":"terhubung"}` berarti server dan database tersambung.
 
 Alamat API dari emulator Android: `http://10.0.2.2:3000/api/`. Dari perangkat fisik, gunakan alamat IP komputer di jaringan yang sama.
 
-Akun Bendahara untuk demo akan dibuat lewat skrip seed pada tahap autentikasi, dan informasinya ditambahkan di bagian ini.
+**Akun demo**
+
+| Peran | Email | Kata sandi |
+|---|---|---|
+| Bendahara | `bendahara@mykass.com` | `bendahara123` |
+
+Akun Anggota dibuat lewat fitur daftar di aplikasi atau `POST /api/auth/register`.
 
 ## 10. Progress Mingguan
 
@@ -187,23 +208,27 @@ Kewajiban pedoman: minimal satu progress per minggu, disertai commit.
 - Skema Basis Data (-): Pembuatan 6 tabel MySQL beserta relasi dan aturan hapus (`database/mykass.sql`).
 - Inisialisasi Proyek Backend (-): Pembuatan proyek Node.js, pemasangan Express, mysql2, jsonwebtoken, bcrypt, multer, dotenv, dan cors.
 - Koneksi Database dan Server Dasar (-): Pembuatan koneksi pool MySQL dan endpoint pemeriksaan `/api/ping`.
+- Seed dan Autentikasi (-): Skrip seed akun Bendahara, utilitas token, middleware JWT dan peran, serta endpoint register, login, refresh, dan logout.
+- CRUDS Kategori dan Anggota (-): Endpoint kategori pengeluaran dan pengelolaan anggota dengan pembatasan peran.
+- CRUDS Iuran dan Pembayaran (-): Endpoint iuran dengan pembuatan tagihan otomatis, unggah bukti, verifikasi, dan pencatatan tunai.
+- CRUDS Pengeluaran dan Ringkasan (-): Endpoint pengeluaran dan perhitungan saldo kas di server.
 
 ## 11. Rencana Pengerjaan
 
 Keterangan: ⏳ Belum dikerjakan · ✅ Selesai
 
-| No | Kelompok pekerjaan | Perkiraan commit | Target minggu | Status |
-|---|---|---|---|---|
-| 1 | Skema MySQL | 1 | 4 | ✅ |
-| 2 | Inisialisasi proyek Express dan koneksi database | 2 | 4 | ✅ |
-| 3 | Seed akun Bendahara | 1 | 4 | ⏳ |
-| 4 | Autentikasi: register, login, refresh token, logout | 3 | 4 | ⏳ |
-| 5 | Middleware JWT dan peran | 1 | 4 | ⏳ |
-| 6 | CRUDS Anggota | 2 | 5 | ⏳ |
-| 7 | CRUDS Kategori Pengeluaran | 2 | 5 | ⏳ |
-| 8 | CRUDS Iuran beserta pembuatan tagihan otomatis | 2 | 5 | ⏳ |
-| 9 | Pembayaran: unggah bukti, verifikasi, dan catat tunai | 3 | 5 | ⏳ |
-| 10 | CRUDS Pengeluaran | 2 | 5 | ⏳ |
-| 11 | Endpoint ringkasan saldo kas | 1 | 6 | ⏳ |
-| 12 | Pengujian endpoint dan perbaikan bug | 2 | 6 | ⏳ |
-| 13 | README final | 1 | 7 | ⏳ |
+| No | Kelompok pekerjaan | Target minggu | Status |
+|---|---|---|---|
+| 1 | Skema MySQL | 4 | ✅ |
+| 2 | Inisialisasi proyek Express dan koneksi database | 4 | ✅ |
+| 3 | Seed akun Bendahara | 4 | ✅ |
+| 4 | Autentikasi: register, login, refresh token, logout | 4 | ✅ |
+| 5 | Middleware JWT dan peran | 4 | ✅ |
+| 6 | CRUDS Anggota | 4 | ✅ |
+| 7 | CRUDS Kategori Pengeluaran | 4 | ✅ |
+| 8 | CRUDS Iuran beserta pembuatan tagihan otomatis | 4 | ✅ |
+| 9 | Pembayaran: unggah bukti, verifikasi, dan catat tunai | 4 | ✅ |
+| 10 | CRUDS Pengeluaran | 4 | ✅ |
+| 11 | Endpoint ringkasan saldo kas | 4 | ✅ |
+| 12 | Pengujian endpoint dan perbaikan bug | 5 | ⏳ |
+| 13 | Integrasi dengan aplikasi Android | 5 | ⏳ |
