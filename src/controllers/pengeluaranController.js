@@ -42,6 +42,10 @@ exports.semua = async (req, res) => {
       kondisi.push("e.id_kategori = ?");
       nilai.push(req.query.id_kategori);
     }
+        if (req.query.search) {
+          kondisi.push("(e.judul LIKE ? OR e.catatan LIKE ?)");
+          nilai.push(`%${req.query.search}%`, `%${req.query.search}%`);
+        }
 
     const where = kondisi.length ? `WHERE ${kondisi.join(" AND ")}` : "";
     const [baris] = await pool.query(

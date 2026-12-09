@@ -18,8 +18,10 @@ function validasi(body) {
 
 exports.semua = async (req, res) => {
   try {
+    const cari = `%${req.query.search || ""}%`;
     const [baris] = await pool.query(
-      "SELECT * FROM iuran ORDER BY jatuh_tempo DESC, id_iuran DESC",
+      "SELECT * FROM iuran WHERE nama LIKE ? ORDER BY jatuh_tempo DESC, id_iuran DESC",
+      [cari],
     );
     res.json(baris);
   } catch (err) {
@@ -27,7 +29,6 @@ exports.semua = async (req, res) => {
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
-
 exports.detail = async (req, res) => {
   try {
     const [baris] = await pool.query("SELECT * FROM iuran WHERE id_iuran = ?", [

@@ -4,8 +4,12 @@ const kolom = "id_users, nama, email, peran";
 
 exports.semua = async (req, res) => {
   try {
+    const cari = `%${req.query.search || ""}%`;
     const [baris] = await pool.query(
-      `SELECT ${kolom} FROM users WHERE peran = 'Anggota' ORDER BY nama`,
+      `SELECT ${kolom} FROM users
+       WHERE peran = 'Anggota' AND (nama LIKE ? OR email LIKE ?)
+       ORDER BY nama`,
+      [cari, cari],
     );
     res.json(baris);
   } catch (err) {

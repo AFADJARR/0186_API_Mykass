@@ -17,5 +17,6 @@ router.post(
 );
 router.post("/:id/verifikasi", peran("Bendahara"), pembayaran.verifikasi);
 router.post("/:id/tunai", peran("Bendahara"), pembayaran.catatTunai);
+router.delete("/:id", peran("Bendahara"), pembayaran.hapus);
 
 module.exports = router;

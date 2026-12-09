@@ -47,6 +47,10 @@ exports.semua = async (req, res) => {
       kondisi.push("p.status = ?");
       nilai.push(req.query.status);
     }
+        if (req.query.search) {
+          kondisi.push("(u.nama LIKE ? OR i.nama LIKE ?)");
+          nilai.push(`%${req.query.search}%`, `%${req.query.search}%`);
+        }
 
     const where = kondisi.length ? `WHERE ${kondisi.join(" AND ")}` : "";
     const [baris] = await pool.query(
@@ -187,6 +191,27 @@ exports.lihatBukti = async (req, res) => {
         res.status(404).json({ pesan: "File bukti tidak ditemukan" });
       }
     });
+  } catch (err) {
+    serverError(res, err);
+  }
+};
+
+exports.hapus = async (req, res) => {
+  try {
+    const data = await ambil(req.params.id);
+    if (!data)
+      return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
+    if (data.status === "lunas") {
+      return res
+        .status(409)
+        .json({ pesan: "Tagihan yang sudah lunas tidak bisa dihapus" });
+    }
+
+    hapusFile(data.bukti);
+    await pool.query("DELETE FROM pembayaran WHERE id_pembayaran = ?", [
+      req.params.id,
+    ]);
+    res.status(204).end();
   } catch (err) {
     serverError(res, err);
   }

@@ -2,11 +2,15 @@ const pool = require('../config/db');
 
 exports.semua = async (req, res) => {
   try {
-    const [baris] = await pool.query('SELECT * FROM kategori_pengeluaran ORDER BY id_kategori');
+    const cari = `%${req.query.search || ""}%`;
+    const [baris] = await pool.query(
+      "SELECT * FROM kategori_pengeluaran WHERE nama LIKE ? ORDER BY id_kategori",
+      [cari],
+    );
     res.json(baris);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ pesan: 'Terjadi kesalahan server' });
+    res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
 exports.tambah = async (req, res) => {
