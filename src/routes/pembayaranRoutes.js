@@ -7,6 +7,7 @@ const { unggahBukti } = require("../middleware/upload");
 
 router.use(auth);
 router.get("/", pembayaran.semua);
+router.post("/", peran("Bendahara"), pembayaran.catatTunai);
 router.get("/:id", pembayaran.detail);
 router.get("/:id/bukti", pembayaran.lihatBukti);
 router.post(
@@ -15,8 +16,7 @@ router.post(
   unggahBukti,
   pembayaran.unggahBukti,
 );
-router.post("/:id/verifikasi", peran("Bendahara"), pembayaran.verifikasi);
-router.post("/:id/tunai", peran("Bendahara"), pembayaran.catatTunai);
+router.put("/:id/verifikasi", peran("Bendahara"), pembayaran.verifikasi);
 router.delete("/:id", peran("Bendahara"), pembayaran.hapus);
 
 module.exports = router;

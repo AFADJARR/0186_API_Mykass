@@ -4,7 +4,8 @@ const pool = require("../config/db");
 const { folderUpload } = require("../middleware/upload");
 
 const dasar = `
-  SELECT p.id_pembayaran, p.id_users, p.id_iuran, p.status, p.tanggal_bayar, p.bukti,
+  SELECT p.id_pembayaran, p.id_users, p.id_iuran, p.status, p.tanggal_bayar,
+         p.bukti_foto AS bukti,
          u.nama AS nama_anggota, i.nama AS nama_iuran, i.nominal, i.jatuh_tempo
   FROM pembayaran p
   JOIN users u ON u.id_users = p.id_users
@@ -25,6 +26,7 @@ const serverError = (res, err) => {
   res.status(500).json({ pesan: "Terjadi kesalahan server" });
 };
 
+// REQ-20 + REQ-27: Anggota hanya melihat miliknya, Bendahara semua; filter status dan pencarian
 exports.semua = async (req, res) => {
   try {
     const kondisi = [];
@@ -47,10 +49,10 @@ exports.semua = async (req, res) => {
       kondisi.push("p.status = ?");
       nilai.push(req.query.status);
     }
-        if (req.query.search) {
-          kondisi.push("(u.nama LIKE ? OR i.nama LIKE ?)");
-          nilai.push(`%${req.query.search}%`, `%${req.query.search}%`);
-        }
+    if (req.query.search) {
+      kondisi.push("(u.nama LIKE ? OR i.nama LIKE ?)");
+      nilai.push(`%${req.query.search}%`, `%${req.query.search}%`);
+    }
 
     const where = kondisi.length ? `WHERE ${kondisi.join(" AND ")}` : "";
     const [baris] = await pool.query(
@@ -77,6 +79,7 @@ exports.detail = async (req, res) => {
   }
 };
 
+// REQ-22 + REQ-23: Anggota unggah bukti untuk tagihannya yang berstatus belum
 exports.unggahBukti = async (req, res) => {
   try {
     if (!req.file) {
@@ -104,7 +107,7 @@ exports.unggahBukti = async (req, res) => {
     }
 
     await pool.query(
-      `UPDATE pembayaran SET bukti = ?, status = 'menunggu', tanggal_bayar = CURDATE()
+      `UPDATE pembayaran SET bukti_foto = ?, status = 'menunggu', tanggal_bayar = NOW()
        WHERE id_pembayaran = ?`,
       [req.file.filename, req.params.id],
     );
@@ -115,6 +118,7 @@ exports.unggahBukti = async (req, res) => {
   }
 };
 
+// REQ-25: Bendahara menerima atau menolak bukti
 exports.verifikasi = async (req, res) => {
   try {
     const { diterima } = req.body;
@@ -128,11 +132,9 @@ exports.verifikasi = async (req, res) => {
     if (!data)
       return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
     if (data.status !== "menunggu") {
-      return res
-        .status(409)
-        .json({
-          pesan: "Hanya pembayaran berstatus menunggu yang bisa diverifikasi",
-        });
+      return res.status(409).json({
+        pesan: "Hanya pembayaran berstatus menunggu yang bisa diverifikasi",
+      });
     }
 
     if (diterima) {
@@ -143,7 +145,7 @@ exports.verifikasi = async (req, res) => {
     } else {
       hapusFile(data.bukti);
       await pool.query(
-        `UPDATE pembayaran SET status = 'belum', bukti = NULL, tanggal_bayar = NULL
+        `UPDATE pembayaran SET status = 'belum', bukti_foto = NULL, tanggal_bayar = NULL
          WHERE id_pembayaran = ?`,
         [req.params.id],
       );
@@ -154,22 +156,57 @@ exports.verifikasi = async (req, res) => {
   }
 };
 
+// REQ-21: Bendahara mencatat pembayaran tunai (POST /pembayaran)
 exports.catatTunai = async (req, res) => {
   try {
-    const data = await ambil(req.params.id);
-    if (!data)
-      return res.status(404).json({ pesan: "Pembayaran tidak ditemukan" });
-    if (data.status === "lunas") {
-      return res.status(409).json({ pesan: "Pembayaran sudah lunas" });
+    const { id_users, id_iuran } = req.body;
+    if (!id_users || !id_iuran) {
+      return res.status(400).json({ pesan: "Anggota dan iuran wajib dipilih" });
     }
 
-    hapusFile(data.bukti);
-    await pool.query(
-      `UPDATE pembayaran SET status = 'lunas', tanggal_bayar = CURDATE(), bukti = NULL
-       WHERE id_pembayaran = ?`,
-      [req.params.id],
+    const [anggota] = await pool.query(
+      "SELECT id_users FROM users WHERE id_users = ? AND role = 'anggota'",
+      [id_users],
     );
-    res.json(await ambil(req.params.id));
+    if (anggota.length === 0) {
+      return res.status(404).json({ pesan: "Anggota tidak ditemukan" });
+    }
+    const [iuran] = await pool.query(
+      "SELECT id_iuran FROM iuran WHERE id_iuran = ?",
+      [id_iuran],
+    );
+    if (iuran.length === 0) {
+      return res.status(404).json({ pesan: "Iuran tidak ditemukan" });
+    }
+
+    const [ada] = await pool.query(
+      `SELECT id_pembayaran, status, bukti_foto AS bukti
+       FROM pembayaran WHERE id_users = ? AND id_iuran = ?`,
+      [id_users, id_iuran],
+    );
+
+    let idPembayaran;
+    if (ada.length > 0) {
+      if (ada[0].status === "lunas") {
+        return res.status(409).json({ pesan: "Pembayaran sudah lunas" });
+      }
+      hapusFile(ada[0].bukti);
+      await pool.query(
+        `UPDATE pembayaran SET status = 'lunas', tanggal_bayar = NOW(), bukti_foto = NULL
+         WHERE id_pembayaran = ?`,
+        [ada[0].id_pembayaran],
+      );
+      idPembayaran = ada[0].id_pembayaran;
+    } else {
+      const [hasil] = await pool.query(
+        `INSERT INTO pembayaran (id_users, id_iuran, status, tanggal_bayar)
+         VALUES (?, ?, 'lunas', NOW())`,
+        [id_users, id_iuran],
+      );
+      idPembayaran = hasil.insertId;
+    }
+
+    res.status(ada.length > 0 ? 200 : 201).json(await ambil(idPembayaran));
   } catch (err) {
     serverError(res, err);
   }
@@ -197,6 +234,7 @@ exports.lihatBukti = async (req, res) => {
   }
 };
 
+// REQ-26
 exports.hapus = async (req, res) => {
   try {
     const data = await ambil(req.params.id);
