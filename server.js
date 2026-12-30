@@ -6,6 +6,19 @@ const pool = require("./src/config/db");
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Format galat sesuai SRS 4.4: { "success": false, "message": "..." }
+app.use((req, res, next) => {
+  const kirim = res.json.bind(res);
+  res.json = (isi) => {
+    if (res.statusCode >= 400 && isi && isi.pesan !== undefined) {
+      return kirim({ success: false, message: isi.pesan });
+    }
+    return kirim(isi);
+  };
+  next();
+});
+
 app.use("/api/auth", require("./src/routes/authRoutes"));
 app.use("/api/kategori", require("./src/routes/kategoriRoutes"));
 app.use("/api/users", require("./src/routes/userRoutes"));
