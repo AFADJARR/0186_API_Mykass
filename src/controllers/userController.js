@@ -1,8 +1,14 @@
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
-const { emailValid, PASSWORD_MIN, PERAN } = require("../utils/validasi");
+const {
+  emailValid,
+  PASSWORD_MIN,
+  PERAN,
+  kapital,
+  SQL_PERAN,
+} = require("../utils/validasi");
 
-const kolom = "id_users, nama, email, peran";
+const kolom = `id_users, nama, email, ${SQL_PERAN} AS peran`;
 
 const serverError = (res, err) => {
   console.error(err);
@@ -89,8 +95,8 @@ exports.tambah = async (req, res) => {
     const hash = await bcrypt.hash(password, 10);
     await koneksi.beginTransaction();
     const [hasil] = await koneksi.query(
-      "INSERT INTO users (nama, email, password, peran) VALUES (?, ?, ?, ?)",
-      [nama.trim(), email.trim(), hash, peran],
+      "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, ?)",
+      [nama.trim(), email.trim(), hash, peran.toLowerCase()],
     );
     if (peran === "Anggota") {
       await buatTagihanTertinggal(koneksi, hasil.insertId);
@@ -129,14 +135,15 @@ exports.ubah = async (req, res) => {
     }
 
     const [lama] = await koneksi.query(
-      "SELECT id_users, peran FROM users WHERE id_users = ?",
+      "SELECT id_users, role FROM users WHERE id_users = ?",
       [req.params.id],
     );
     if (lama.length === 0) {
       return res.status(404).json({ pesan: "Anggota tidak ditemukan" });
     }
 
-    const peran = req.body.peran || lama[0].peran;
+    const peranLama = kapital(lama[0].role);
+    const peran = req.body.peran || peranLama;
     if (!PERAN.includes(peran)) {
       return res
         .status(400)
@@ -144,9 +151,9 @@ exports.ubah = async (req, res) => {
     }
 
     // tidak boleh sampai tidak ada Bendahara
-    if (lama[0].peran === "Bendahara" && peran !== "Bendahara") {
+    if (peranLama === "Bendahara" && peran !== "Bendahara") {
       const [jumlah] = await koneksi.query(
-        "SELECT COUNT(*) AS n FROM users WHERE peran = 'Bendahara'",
+        "SELECT COUNT(*) AS n FROM users WHERE role = 'bendahara'",
       );
       if (jumlah[0].n <= 1) {
         return res.status(409).json({
@@ -167,13 +174,13 @@ exports.ubah = async (req, res) => {
     if (password) {
       const hash = await bcrypt.hash(password, 10);
       await koneksi.query(
-        "UPDATE users SET nama = ?, email = ?, peran = ?, password = ? WHERE id_users = ?",
-        [nama.trim(), email.trim(), peran, hash, req.params.id],
+        "UPDATE users SET nama = ?, email = ?, role = ?, password_hash = ? WHERE id_users = ?",
+        [nama.trim(), email.trim(), peran.toLowerCase(), hash, req.params.id],
       );
     } else {
       await koneksi.query(
-        "UPDATE users SET nama = ?, email = ?, peran = ? WHERE id_users = ?",
-        [nama.trim(), email.trim(), peran, req.params.id],
+        "UPDATE users SET nama = ?, email = ?, role = ? WHERE id_users = ?",
+        [nama.trim(), email.trim(), peran.toLowerCase(), req.params.id],
       );
     }
     if (peran === "Anggota") {

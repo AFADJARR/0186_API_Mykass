@@ -1,7 +1,10 @@
-const { emailValid, PASSWORD_MIN } = require("../utils/validasi");
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
 const { buatAccessToken, buatRefreshToken } = require("../utils/token");
+const { emailValid, PASSWORD_MIN, kapital } = require("../utils/validasi");
+
+// baris database -> objek dengan field peran ('Bendahara'/'Anggota')
+const petaUser = (u) => ({ ...u, peran: kapital(u.role) });
 
 const dataUser = (u) => ({
   id_users: u.id_users,
@@ -9,6 +12,11 @@ const dataUser = (u) => ({
   email: u.email,
   peran: u.peran,
 });
+
+const serverError = (res, err) => {
+  console.error(err);
+  res.status(500).json({ pesan: "Terjadi kesalahan server" });
+};
 
 exports.register = async (req, res) => {
   try {
@@ -37,11 +45,16 @@ exports.register = async (req, res) => {
 
     const hash = await bcrypt.hash(password, 10);
     const [hasil] = await pool.query(
-      "INSERT INTO users (nama, email, password, peran) VALUES (?, ?, ?, ?)",
-      [nama, email, hash, "Anggota"],
+      "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, 'anggota')",
+      [nama.trim(), email.trim(), hash],
     );
 
-    const user = { id_users: hasil.insertId, nama, email, peran: "Anggota" };
+    const user = {
+      id_users: hasil.insertId,
+      nama: nama.trim(),
+      email: email.trim(),
+      peran: "Anggota",
+    };
     await pool.query(
       "INSERT INTO pembayaran (id_users, id_iuran) SELECT ?, id_iuran FROM iuran",
       [user.id_users],
@@ -52,8 +65,7 @@ exports.register = async (req, res) => {
       user: dataUser(user),
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
 
@@ -67,19 +79,21 @@ exports.login = async (req, res) => {
     const [baris] = await pool.query("SELECT * FROM users WHERE email = ?", [
       email,
     ]);
-    const user = baris[0];
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (
+      baris.length === 0 ||
+      !(await bcrypt.compare(password, baris[0].password_hash))
+    ) {
       return res.status(401).json({ pesan: "Email atau password salah" });
     }
 
+    const user = petaUser(baris[0]);
     res.json({
       access_token: buatAccessToken(user),
       refresh_token: await buatRefreshToken(user.id_users),
       user: dataUser(user),
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
 
@@ -102,7 +116,7 @@ exports.refresh = async (req, res) => {
         .json({ pesan: "Refresh token tidak valid atau kedaluwarsa" });
     }
 
-    const user = baris[0];
+    const user = petaUser(baris[0]);
     // rotasi: token lama dihapus, token baru dibuat
     await pool.query("DELETE FROM refresh_tokens WHERE token = ?", [
       refresh_token,
@@ -114,8 +128,7 @@ exports.refresh = async (req, res) => {
       user: dataUser(user),
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
 
@@ -129,7 +142,6 @@ exports.logout = async (req, res) => {
     }
     res.json({ pesan: "Berhasil logout" });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
