@@ -186,7 +186,8 @@ exports.lihatBukti = async (req, res) => {
     if (!data.bukti)
       return res.status(404).json({ pesan: "Belum ada bukti pembayaran" });
 
-    res.sendFile(path.join(folderUpload, data.bukti), (err) => {
+    res.sendFile(path.resolve(folderUpload, data.bukti), (err) => {
+      if (err) console.error(err);
       if (err && !res.headersSent) {
         res.status(404).json({ pesan: "File bukti tidak ditemukan" });
       }
