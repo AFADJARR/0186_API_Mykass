@@ -15,8 +15,8 @@ async function main() {
 
   const hash = await bcrypt.hash("bendahara123", 10);
   await pool.query(
-    "INSERT INTO users (nama, email, password, peran) VALUES (?, ?, ?, ?)",
-    ["Bendahara Kelas", email, hash, "Bendahara"],
+    "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, 'bendahara')",
+    ["Bendahara Kelas", email, hash],
   );
   console.log("Akun Bendahara dibuat: bendahara@mykass.com / bendahara123");
   process.exit(0);
