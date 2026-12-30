@@ -1,6 +1,7 @@
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
 const { buatAccessToken, buatRefreshToken } = require("../utils/token");
+const { emailValid, PASSWORD_MIN } = require("../utils/validasi");
 
 const dataUser = (u) => ({
   id_users: u.id_users,
@@ -12,13 +13,18 @@ const dataUser = (u) => ({
 exports.register = async (req, res) => {
   try {
     const { nama, email, password } = req.body;
-    if (!nama || !email || !password) {
+    if (!nama || !nama.trim() || !email || !password) {
       return res
         .status(400)
         .json({ pesan: "Nama, email, dan password wajib diisi" });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ pesan: "Password minimal 6 karakter" });
+    if (!emailValid(email)) {
+      return res.status(400).json({ pesan: "Format email tidak valid" });
+    }
+    if (password.length < PASSWORD_MIN) {
+      return res
+        .status(400)
+        .json({ pesan: `Password minimal ${PASSWORD_MIN} karakter` });
     }
 
     const [ada] = await pool.query(

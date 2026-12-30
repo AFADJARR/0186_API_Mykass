@@ -1,27 +1,46 @@
+const bcrypt = require("bcrypt");
 const pool = require("../config/db");
+const { emailValid, PASSWORD_MIN, PERAN } = require("../utils/validasi");
 
 const kolom = "id_users, nama, email, peran";
+
+const serverError = (res, err) => {
+  console.error(err);
+  res.status(500).json({ pesan: "Terjadi kesalahan server" });
+};
+
+// buat tagihan untuk semua iuran yang belum punya tagihan bagi anggota ini
+async function buatTagihanTertinggal(koneksi, idUsers) {
+  await koneksi.query(
+    `INSERT INTO pembayaran (id_users, id_iuran)
+     SELECT ?, i.id_iuran FROM iuran i
+     WHERE NOT EXISTS (
+       SELECT 1 FROM pembayaran p
+       WHERE p.id_users = ? AND p.id_iuran = i.id_iuran
+     )`,
+    [idUsers, idUsers],
+  );
+}
 
 exports.semua = async (req, res) => {
   try {
     const cari = `%${req.query.search || ""}%`;
     const [baris] = await pool.query(
       `SELECT ${kolom} FROM users
-       WHERE peran = 'Anggota' AND (nama LIKE ? OR email LIKE ?)
+       WHERE nama LIKE ? OR email LIKE ?
        ORDER BY nama`,
       [cari, cari],
     );
     res.json(baris);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
 
 exports.detail = async (req, res) => {
   try {
     const [baris] = await pool.query(
-      `SELECT ${kolom} FROM users WHERE id_users = ? AND peran = 'Anggota'`,
+      `SELECT ${kolom} FROM users WHERE id_users = ?`,
       [req.params.id],
     );
     if (baris.length === 0) {
@@ -29,66 +48,208 @@ exports.detail = async (req, res) => {
     }
     res.json(baris[0]);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    serverError(res, err);
   }
 };
 
-exports.ubah = async (req, res) => {
+// REQ-10
+exports.tambah = async (req, res) => {
+  const koneksi = await pool.getConnection();
   try {
-    const { nama, email } = req.body;
-    if (!nama || !email) {
+    const { nama, email, password } = req.body;
+    const peran = req.body.peran || "Anggota";
+
+    if (!nama || !nama.trim() || !email || !password) {
+      return res
+        .status(400)
+        .json({ pesan: "Nama, email, dan password wajib diisi" });
+    }
+    if (!emailValid(email)) {
+      return res.status(400).json({ pesan: "Format email tidak valid" });
+    }
+    if (password.length < PASSWORD_MIN) {
+      return res
+        .status(400)
+        .json({ pesan: `Password minimal ${PASSWORD_MIN} karakter` });
+    }
+    if (!PERAN.includes(peran)) {
+      return res
+        .status(400)
+        .json({ pesan: "Peran harus Bendahara atau Anggota" });
+    }
+
+    const [ada] = await koneksi.query(
+      "SELECT id_users FROM users WHERE email = ?",
+      [email],
+    );
+    if (ada.length > 0) {
+      return res.status(409).json({ pesan: "Email sudah terdaftar" });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    await koneksi.beginTransaction();
+    const [hasil] = await koneksi.query(
+      "INSERT INTO users (nama, email, password, peran) VALUES (?, ?, ?, ?)",
+      [nama.trim(), email.trim(), hash, peran],
+    );
+    if (peran === "Anggota") {
+      await buatTagihanTertinggal(koneksi, hasil.insertId);
+    }
+    await koneksi.commit();
+
+    res.status(201).json({
+      id_users: hasil.insertId,
+      nama: nama.trim(),
+      email: email.trim(),
+      peran,
+    });
+  } catch (err) {
+    await koneksi.rollback();
+    serverError(res, err);
+  } finally {
+    koneksi.release();
+  }
+};
+
+// REQ-12: ubah nama, email, peran, dan reset password
+exports.ubah = async (req, res) => {
+  const koneksi = await pool.getConnection();
+  try {
+    const { nama, email, password } = req.body;
+    if (!nama || !nama.trim() || !email) {
       return res.status(400).json({ pesan: "Nama dan email wajib diisi" });
     }
-    const [dobel] = await pool.query(
+    if (!emailValid(email)) {
+      return res.status(400).json({ pesan: "Format email tidak valid" });
+    }
+    if (password && password.length < PASSWORD_MIN) {
+      return res
+        .status(400)
+        .json({ pesan: `Password minimal ${PASSWORD_MIN} karakter` });
+    }
+
+    const [lama] = await koneksi.query(
+      "SELECT id_users, peran FROM users WHERE id_users = ?",
+      [req.params.id],
+    );
+    if (lama.length === 0) {
+      return res.status(404).json({ pesan: "Anggota tidak ditemukan" });
+    }
+
+    const peran = req.body.peran || lama[0].peran;
+    if (!PERAN.includes(peran)) {
+      return res
+        .status(400)
+        .json({ pesan: "Peran harus Bendahara atau Anggota" });
+    }
+
+    // tidak boleh sampai tidak ada Bendahara
+    if (lama[0].peran === "Bendahara" && peran !== "Bendahara") {
+      const [jumlah] = await koneksi.query(
+        "SELECT COUNT(*) AS n FROM users WHERE peran = 'Bendahara'",
+      );
+      if (jumlah[0].n <= 1) {
+        return res.status(409).json({
+          pesan: "Tidak bisa mengubah peran: harus ada minimal satu Bendahara",
+        });
+      }
+    }
+
+    const [dobel] = await koneksi.query(
       "SELECT id_users FROM users WHERE email = ? AND id_users <> ?",
       [email, req.params.id],
     );
     if (dobel.length > 0) {
       return res.status(409).json({ pesan: "Email sudah dipakai" });
     }
-    const [hasil] = await pool.query(
-      `UPDATE users SET nama = ?, email = ? WHERE id_users = ? AND peran = 'Anggota'`,
-      [nama, email, req.params.id],
-    );
-    if (hasil.affectedRows === 0) {
-      return res.status(404).json({ pesan: "Anggota tidak ditemukan" });
+
+    await koneksi.beginTransaction();
+    if (password) {
+      const hash = await bcrypt.hash(password, 10);
+      await koneksi.query(
+        "UPDATE users SET nama = ?, email = ?, peran = ?, password = ? WHERE id_users = ?",
+        [nama.trim(), email.trim(), peran, hash, req.params.id],
+      );
+    } else {
+      await koneksi.query(
+        "UPDATE users SET nama = ?, email = ?, peran = ? WHERE id_users = ?",
+        [nama.trim(), email.trim(), peran, req.params.id],
+      );
     }
+    if (peran === "Anggota") {
+      await buatTagihanTertinggal(koneksi, Number(req.params.id));
+    }
+    await koneksi.commit();
+
     res.json({
       id_users: Number(req.params.id),
-      nama,
-      email,
-      peran: "Anggota",
+      nama: nama.trim(),
+      email: email.trim(),
+      peran,
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    await koneksi.rollback();
+    serverError(res, err);
+  } finally {
+    koneksi.release();
   }
 };
 
+// REQ-13
 exports.hapus = async (req, res) => {
+  const koneksi = await pool.getConnection();
   try {
-    const [lunas] = await pool.query(
-      `SELECT COUNT(*) AS jumlah FROM pembayaran WHERE id_users = ? AND status = 'lunas'`,
-      [req.params.id],
-    );
-    if (lunas[0].jumlah > 0) {
+    const id = Number(req.params.id);
+
+    if (id === req.user.id_users) {
       return res
         .status(409)
-        .json({
-          pesan: "Anggota memiliki pembayaran lunas, tidak bisa dihapus",
-        });
+        .json({ pesan: "Akun yang sedang login tidak dapat dihapus" });
     }
-    const [hasil] = await pool.query(
-      `DELETE FROM users WHERE id_users = ? AND peran = 'Anggota'`,
-      [req.params.id],
+
+    const [ada] = await koneksi.query(
+      "SELECT id_users FROM users WHERE id_users = ?",
+      [id],
     );
-    if (hasil.affectedRows === 0) {
+    if (ada.length === 0) {
       return res.status(404).json({ pesan: "Anggota tidak ditemukan" });
     }
+
+    const [pembuat] = await koneksi.query(
+      `SELECT
+         (SELECT COUNT(*) FROM iuran WHERE created_by = ?) +
+         (SELECT COUNT(*) FROM pengeluaran WHERE created_by = ?) AS n`,
+      [id, id],
+    );
+    if (pembuat[0].n > 0) {
+      return res.status(409).json({
+        pesan:
+          "Akun ini tercatat sebagai pembuat data iuran atau pengeluaran dan tidak dapat dihapus",
+      });
+    }
+
+    const [lunas] = await koneksi.query(
+      "SELECT COUNT(*) AS n FROM pembayaran WHERE id_users = ? AND status = 'lunas'",
+      [id],
+    );
+    if (lunas[0].n > 0) {
+      return res.status(409).json({
+        pesan:
+          "Anggota ini memiliki riwayat pembayaran lunas dan tidak dapat dihapus",
+      });
+    }
+
+    await koneksi.beginTransaction();
+    await koneksi.query("DELETE FROM pembayaran WHERE id_users = ?", [id]);
+    await koneksi.query("DELETE FROM refresh_tokens WHERE id_users = ?", [id]);
+    await koneksi.query("DELETE FROM users WHERE id_users = ?", [id]);
+    await koneksi.commit();
+
     res.status(204).end();
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ pesan: "Terjadi kesalahan server" });
+    await koneksi.rollback();
+    serverError(res, err);
+  } finally {
+    koneksi.release();
   }
 };

@@ -10,4 +10,8 @@ router.get("/:id", user.detail);
 router.put("/:id", user.ubah);
 router.delete("/:id", user.hapus);
 
+router.get("/", user.semua);
+router.get("/:id", user.detail);
+router.post("/", user.tambah);
+
 module.exports = router;
