@@ -230,5 +230,5 @@ Keterangan: ⏳ Belum dikerjakan · ✅ Selesai
 | 9 | Pembayaran: unggah bukti, verifikasi, dan catat tunai | 4 | ✅ |
 | 10 | CRUDS Pengeluaran | 4 | ✅ |
 | 11 | Endpoint ringkasan saldo kas | 4 | ✅ |
-| 12 | Pengujian endpoint dan perbaikan bug | 5 | ⏳ |
-| 13 | Integrasi dengan aplikasi Android | 5 | ⏳ |
+| 12 | Pengujian endpoint dan perbaikan bug | 5 | ✅ |
+| 13 | Integrasi dengan aplikasi Android | 5 | ✅ |
