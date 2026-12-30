@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const multer = require("multer");
 const path = require("path");
 
@@ -7,7 +8,7 @@ const penyimpanan = multer.diskStorage({
   destination: (req, file, cb) => cb(null, folderUpload),
   filename: (req, file, cb) => {
     const ext = file.mimetype === "image/png" ? ".png" : ".jpg";
-    cb(null, `bukti-${req.params.id}-${Date.now()}${ext}`);
+    cb(null, `${crypto.randomBytes(16).toString("hex")}${ext}`);
   },
 });
 

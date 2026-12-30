@@ -77,7 +77,7 @@ exports.tambah = async (req, res) => {
 
     await koneksi.query(
       `INSERT INTO pembayaran (id_users, id_iuran)
-       SELECT id_users, ? FROM users WHERE peran = 'Anggota'`,
+       SELECT id_users, ? FROM users WHERE role = 'anggota'`,
       [hasil.insertId],
     );
 
@@ -142,7 +142,7 @@ exports.hapus = async (req, res) => {
   const koneksi = await pool.getConnection();
   try {
     const [bukti] = await koneksi.query(
-      "SELECT bukti FROM pembayaran WHERE id_iuran = ? AND bukti IS NOT NULL",
+      "SELECT bukti_foto AS bukti FROM pembayaran WHERE id_iuran = ? AND bukti_foto IS NOT NULL",
       [req.params.id],
     );
 
