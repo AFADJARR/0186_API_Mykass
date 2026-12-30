@@ -1,7 +1,7 @@
+const { emailValid, PASSWORD_MIN } = require("../utils/validasi");
 const bcrypt = require("bcrypt");
 const pool = require("../config/db");
 const { buatAccessToken, buatRefreshToken } = require("../utils/token");
-const { emailValid, PASSWORD_MIN } = require("../utils/validasi");
 
 const dataUser = (u) => ({
   id_users: u.id_users,
@@ -52,6 +52,7 @@ exports.register = async (req, res) => {
       user: dataUser(user),
     });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
@@ -77,6 +78,7 @@ exports.login = async (req, res) => {
       user: dataUser(user),
     });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
@@ -112,6 +114,7 @@ exports.refresh = async (req, res) => {
       user: dataUser(user),
     });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
@@ -126,6 +129,7 @@ exports.logout = async (req, res) => {
     }
     res.json({ pesan: "Berhasil logout" });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ pesan: "Terjadi kesalahan server" });
   }
 };
