@@ -20,13 +20,13 @@ const serverError = (res, err) => {
 
 function validasi(body) {
   const { nama, nominal, jatuh_tempo } = body;
-  if (!nama || nominal === undefined || !jatuh_tempo) {
-    return "Nama, nominal, dan jatuh tempo wajib diisi";
+  if (!nama || !nama.trim() || nominal === undefined) {
+    return "Nama dan nominal wajib diisi";
   }
   if (!Number.isInteger(Number(nominal)) || Number(nominal) <= 0) {
     return "Nominal harus berupa angka bulat lebih dari 0";
   }
-  if (!formatTanggal.test(jatuh_tempo)) {
+  if (jatuh_tempo && !formatTanggal.test(jatuh_tempo)) {
     return "Format jatuh tempo harus yyyy-MM-dd";
   }
   return null;
@@ -126,7 +126,7 @@ exports.ubah = async (req, res) => {
 
     await pool.query(
       "UPDATE iuran SET nama = ?, nominal = ?, jatuh_tempo = ? WHERE id_iuran = ?",
-      [nama, nominal, jatuh_tempo, req.params.id],
+      [nama, nominal, jatuh_tempo || null, req.params.id],
     );
     const [baris] = await pool.query(`${dasarIuran} WHERE i.id_iuran = ?`, [
       req.params.id,
